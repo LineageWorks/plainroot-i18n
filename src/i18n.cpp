@@ -1,0 +1,355 @@
+#include <lattice/i18n/i18n.h>
+
+#include <libintl.h>
+
+#include <lattice/core/log.hpp>
+
+#include <cctype>
+#include <climits>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <locale.h>
+#include <mutex>
+#include <new>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
+namespace {
+
+struct RuntimeState {
+  std::mutex mutex;
+  bool initialized = false;
+  std::string locale_name;
+  std::string language_tag;
+  std::string fallback_language_tag = "en-US";
+  std::unordered_map<std::string, std::string> domains;
+};
+
+RuntimeState& runtime() {
+  static RuntimeState state;
+  return state;
+}
+
+void set_error(char* output, size_t size, const char* message) {
+  if (output == nullptr || size == 0) return;
+  std::snprintf(output, size, "%s", message);
+}
+
+bool valid_language_tag(std::string_view tag) {
+  if (tag.empty() || tag.size() > 63 || tag.front() == '-' ||
+      tag.back() == '-')
+    return false;
+  size_t start = 0;
+  size_t part_index = 0;
+  while (start < tag.size()) {
+    const size_t end = tag.find('-', start);
+    const size_t length = (end == std::string_view::npos ? tag.size() : end) - start;
+    if (length == 0 || length > 8 || (part_index == 0 && length < 2))
+      return false;
+    for (size_t index = start; index < start + length; ++index) {
+      const auto character = static_cast<unsigned char>(tag[index]);
+      if (part_index == 0) {
+        if (!std::isalpha(character)) return false;
+      } else if (!std::isalnum(character)) {
+        return false;
+      }
+    }
+    ++part_index;
+    if (end == std::string_view::npos) break;
+    start = end + 1;
+  }
+  return true;
+}
+
+bool valid_domain(std::string_view domain) {
+  if (domain.empty() || domain.size() > 127) return false;
+  for (const unsigned char character : domain) {
+    if (!((character >= 'a' && character <= 'z') ||
+          (character >= 'A' && character <= 'Z') ||
+          (character >= '0' && character <= '9') || character == '_' ||
+          character == '-'))
+      return false;
+  }
+  return true;
+}
+
+std::string normalize_locale(std::string_view locale,
+                             std::string_view fallback) {
+  const auto modifier = locale.find('@');
+  std::string_view modifier_name;
+  if (modifier != std::string_view::npos) {
+    modifier_name = locale.substr(modifier + 1);
+    locale = locale.substr(0, modifier);
+  }
+  const auto encoding = locale.find('.');
+  if (encoding != std::string_view::npos) locale = locale.substr(0, encoding);
+  if (locale == "C" || locale == "POSIX" || locale.empty())
+    return std::string(fallback);
+
+  std::string result;
+  size_t part_index = 0;
+  size_t start = 0;
+  while (start <= locale.size()) {
+    const size_t end = locale.find('_', start);
+    const size_t length = (end == std::string_view::npos ? locale.size() : end) - start;
+    if (length == 0) return std::string(fallback);
+    std::string part(locale.substr(start, length));
+    for (char& character : part) {
+      const auto value = static_cast<unsigned char>(character);
+      if (!((value >= 'a' && value <= 'z') ||
+            (value >= 'A' && value <= 'Z') ||
+            (value >= '0' && value <= '9')))
+        return std::string(fallback);
+    }
+    if (!result.empty()) result.push_back('-');
+    if (part_index == 0) {
+      for (char& character : part)
+        character = static_cast<char>(std::tolower(
+            static_cast<unsigned char>(character)));
+    } else if (part.size() == 4) {
+      part[0] = static_cast<char>(std::toupper(
+          static_cast<unsigned char>(part[0])));
+      for (size_t index = 1; index < part.size(); ++index)
+        part[index] = static_cast<char>(std::tolower(
+            static_cast<unsigned char>(part[index])));
+    } else if (part.size() == 2 || (part.size() == 3 &&
+                                    std::isdigit(static_cast<unsigned char>(part[0])))) {
+      for (char& character : part)
+        character = static_cast<char>(std::toupper(
+            static_cast<unsigned char>(character)));
+    } else {
+      for (char& character : part)
+        character = static_cast<char>(std::tolower(
+            static_cast<unsigned char>(character)));
+    }
+    result += part;
+    ++part_index;
+    if (end == std::string_view::npos) break;
+    start = end + 1;
+  }
+
+  if (modifier_name == "latin" || modifier_name == "Latn") {
+    const size_t first_dash = result.find('-');
+    if (first_dash == std::string::npos)
+      result += "-Latn";
+    else
+      result.insert(first_dash, "-Latn");
+  }
+  return valid_language_tag(result) ? result : std::string(fallback);
+}
+
+bool absolute_path(std::string_view path) {
+  return !path.empty() && path.front() == '/' &&
+         path.find('\0') == std::string_view::npos;
+}
+
+const char* resolve_locale_directory(const char* supplied,
+                                     std::string* resolved) {
+  if (supplied != nullptr) {
+    if (!absolute_path(supplied)) return nullptr;
+    *resolved = supplied;
+    return resolved->c_str();
+  }
+  const char* override_directory = std::getenv("LATTICE_I18N_LOCALE_DIR");
+  if (override_directory != nullptr && override_directory[0] != '\0') {
+    if (!absolute_path(override_directory)) return nullptr;
+    *resolved = override_directory;
+  } else {
+    *resolved = LATTICE_I18N_DEFAULT_LOCALE_DIR;
+  }
+  if (!absolute_path(*resolved)) return nullptr;
+  return resolved->c_str();
+}
+
+bool domain_bound(const char* domain) {
+  auto& state = runtime();
+  std::lock_guard lock(state.mutex);
+  return state.initialized && state.domains.contains(domain);
+}
+
+const char* fallback_plural(const char* singular, const char* plural,
+                            uint64_t count) {
+  return count == 1 ? singular : plural;
+}
+
+}  // namespace
+
+extern "C" {
+
+uint32_t lattice_i18n_abi_version(void) { return LATTICE_I18N_ABI_VERSION; }
+
+lattice_i18n_result_v1 lattice_i18n_initialize_v1(
+    const lattice_i18n_options_v1* options, char* error_buffer,
+    size_t error_buffer_size) {
+  if (options == nullptr || options->struct_size < sizeof(*options)) {
+    set_error(error_buffer, error_buffer_size, "invalid localization options");
+    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+  }
+  if (options->fallback_language_tag != nullptr &&
+      !valid_language_tag(options->fallback_language_tag)) {
+    set_error(error_buffer, error_buffer_size,
+              "fallback language tag must be a valid BCP 47 tag");
+    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+  }
+
+  auto& state = runtime();
+  std::lock_guard lock(state.mutex);
+  if (state.initialized) {
+    set_error(error_buffer, error_buffer_size,
+              "localization runtime is already initialized");
+    return LATTICE_I18N_RESULT_ALREADY_INITIALIZED;
+  }
+  const char* selected = setlocale(LC_MESSAGES,
+                                   options->locale_name == nullptr
+                                       ? ""
+                                       : options->locale_name);
+  if (selected == nullptr && options->locale_name != nullptr) {
+    set_error(error_buffer, error_buffer_size,
+              "requested message locale is not installed");
+    return LATTICE_I18N_RESULT_UNSUPPORTED_LOCALE;
+  }
+  if (selected == nullptr) {
+    selected = setlocale(LC_MESSAGES, "C");
+    (void)lattice::core::logging::write(
+        LATTICE_LOG_LEVEL_WARN, "lattice-i18n",
+        "session message locale is unavailable; using C locale");
+  }
+  if (selected == nullptr) {
+    set_error(error_buffer, error_buffer_size,
+              "unable to select a message locale");
+    return LATTICE_I18N_RESULT_INTERNAL_ERROR;
+  }
+
+  try {
+    state.locale_name = selected;
+    state.fallback_language_tag = options->fallback_language_tag == nullptr
+                                      ? "en-US"
+                                      : options->fallback_language_tag;
+    state.language_tag = normalize_locale(state.locale_name,
+                                          state.fallback_language_tag);
+    state.initialized = true;
+  } catch (const std::bad_alloc&) {
+    set_error(error_buffer, error_buffer_size,
+              "unable to allocate localization state");
+    return LATTICE_I18N_RESULT_OUT_OF_MEMORY;
+  }
+  set_error(error_buffer, error_buffer_size, "");
+  return LATTICE_I18N_RESULT_OK;
+}
+
+lattice_i18n_result_v1 lattice_i18n_bind_domain_v1(
+    const char* domain, const char* locale_directory, char* error_buffer,
+    size_t error_buffer_size) {
+  if (domain == nullptr || !valid_domain(domain)) {
+    set_error(error_buffer, error_buffer_size, "invalid gettext domain");
+    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+  }
+  auto& state = runtime();
+  std::lock_guard lock(state.mutex);
+  if (!state.initialized) {
+    set_error(error_buffer, error_buffer_size,
+              "initialize localization before binding a domain");
+    return LATTICE_I18N_RESULT_NOT_INITIALIZED;
+  }
+  std::string directory;
+  const char* resolved_directory =
+      resolve_locale_directory(locale_directory, &directory);
+  if (resolved_directory == nullptr) {
+    set_error(error_buffer, error_buffer_size,
+              "locale directory must be an absolute path");
+    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+  }
+  const auto existing = state.domains.find(domain);
+  if (existing != state.domains.end()) {
+    if (existing->second == resolved_directory) {
+      set_error(error_buffer, error_buffer_size, "");
+      return LATTICE_I18N_RESULT_OK;
+    }
+    set_error(error_buffer, error_buffer_size,
+              "gettext domain is already bound to another directory");
+    return LATTICE_I18N_RESULT_DOMAIN_CONFLICT;
+  }
+  std::unordered_map<std::string, std::string>::iterator inserted;
+  try {
+    inserted = state.domains.emplace(domain, resolved_directory).first;
+  } catch (const std::bad_alloc&) {
+    set_error(error_buffer, error_buffer_size,
+              "unable to allocate gettext domain state");
+    return LATTICE_I18N_RESULT_OUT_OF_MEMORY;
+  }
+  if (bindtextdomain(domain, resolved_directory) == nullptr ||
+      bind_textdomain_codeset(domain, "UTF-8") == nullptr) {
+    state.domains.erase(inserted);
+    set_error(error_buffer, error_buffer_size,
+              "gettext could not bind the domain");
+    return LATTICE_I18N_RESULT_INTERNAL_ERROR;
+  }
+  set_error(error_buffer, error_buffer_size, "");
+  return LATTICE_I18N_RESULT_OK;
+}
+
+const char* lattice_i18n_language_tag_v1(void) {
+  auto& state = runtime();
+  std::lock_guard lock(state.mutex);
+  return state.initialized ? state.language_tag.c_str() : nullptr;
+}
+
+const char* lattice_i18n_gettext_v1(const char* domain,
+                                    const char* message) {
+  if (domain == nullptr || message == nullptr || !domain_bound(domain))
+    return message;
+  return dgettext(domain, message);
+}
+
+const char* lattice_i18n_pgettext_v1(const char* domain, const char* context,
+                                     const char* message) {
+  if (domain == nullptr || context == nullptr || message == nullptr ||
+      !domain_bound(domain))
+    return message;
+  try {
+    std::string key(context);
+    key.push_back('\004');
+    key += message;
+    const char* translation = dgettext(domain, key.c_str());
+    return std::strcmp(translation, key.c_str()) == 0 ? message : translation;
+  } catch (const std::bad_alloc&) {
+    return message;
+  }
+}
+
+const char* lattice_i18n_ngettext_v1(const char* domain, const char* singular,
+                                     const char* plural, uint64_t count) {
+  if (singular == nullptr || plural == nullptr || domain == nullptr ||
+      count > ULONG_MAX || !domain_bound(domain))
+    return singular == nullptr || plural == nullptr
+               ? singular
+               : fallback_plural(singular, plural, count);
+  return dngettext(domain, singular, plural, static_cast<unsigned long>(count));
+}
+
+const char* lattice_i18n_npgettext_v1(const char* domain,
+                                      const char* context,
+                                      const char* singular,
+                                      const char* plural, uint64_t count) {
+  if (domain == nullptr || context == nullptr || singular == nullptr ||
+      plural == nullptr || count > ULONG_MAX || !domain_bound(domain))
+    return singular == nullptr || plural == nullptr
+               ? singular
+               : fallback_plural(singular, plural, count);
+  try {
+    std::string key(context);
+    key.push_back('\004');
+    key += singular;
+    const char* translation = dngettext(
+        domain, key.c_str(), plural, static_cast<unsigned long>(count));
+    return std::strcmp(translation, key.c_str()) == 0
+               ? fallback_plural(singular, plural, count)
+               : translation;
+  } catch (const std::bad_alloc&) {
+    return fallback_plural(singular, plural, count);
+  }
+}
+
+}  // extern "C"

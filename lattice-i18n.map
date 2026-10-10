@@ -1,0 +1,5 @@
+LATTICE_I18N_0.1 {
+  global:
+    lattice_i18n_*;
+  local: *;
+};
