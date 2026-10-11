@@ -1,5 +1,5 @@
 api_test = executable(
-  'lattice-i18n-api-tests',
+  'plainroot-i18n-api-tests',
   'api_test.cpp',
   link_with: i18n_library,
   dependencies: core_dep,
@@ -10,7 +10,7 @@ test('i18n API validation and source fallback', api_test)
 subdir('po')
 
 catalog_test = executable(
-  'lattice-i18n-catalog-tests',
+  'plainroot-i18n-catalog-tests',
   'catalog_test.cpp',
   link_with: i18n_library,
   dependencies: core_dep,

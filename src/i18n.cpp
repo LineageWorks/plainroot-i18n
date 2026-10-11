@@ -1,8 +1,8 @@
-#include <lattice/i18n/i18n.h>
+#include <plainroot/i18n/i18n.h>
 
 #include <libintl.h>
 
-#include <lattice/core/log.hpp>
+#include <plainroot/core/log.hpp>
 
 #include <cctype>
 #include <climits>
@@ -152,12 +152,12 @@ const char* resolve_locale_directory(const char* supplied,
     *resolved = supplied;
     return resolved->c_str();
   }
-  const char* override_directory = std::getenv("LATTICE_I18N_LOCALE_DIR");
+  const char* override_directory = std::getenv("PLAINROOT_I18N_LOCALE_DIR");
   if (override_directory != nullptr && override_directory[0] != '\0') {
     if (!absolute_path(override_directory)) return nullptr;
     *resolved = override_directory;
   } else {
-    *resolved = LATTICE_I18N_DEFAULT_LOCALE_DIR;
+    *resolved = PLAINROOT_I18N_DEFAULT_LOCALE_DIR;
   }
   if (!absolute_path(*resolved)) return nullptr;
   return resolved->c_str();
@@ -178,20 +178,20 @@ const char* fallback_plural(const char* singular, const char* plural,
 
 extern "C" {
 
-uint32_t lattice_i18n_abi_version(void) { return LATTICE_I18N_ABI_VERSION; }
+uint32_t plainroot_i18n_abi_version(void) { return PLAINROOT_I18N_ABI_VERSION; }
 
-lattice_i18n_result_v1 lattice_i18n_initialize_v1(
-    const lattice_i18n_options_v1* options, char* error_buffer,
+plainroot_i18n_result_v1 plainroot_i18n_initialize_v1(
+    const plainroot_i18n_options_v1* options, char* error_buffer,
     size_t error_buffer_size) {
   if (options == nullptr || options->struct_size < sizeof(*options)) {
     set_error(error_buffer, error_buffer_size, "invalid localization options");
-    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
   }
   if (options->fallback_language_tag != nullptr &&
       !valid_language_tag(options->fallback_language_tag)) {
     set_error(error_buffer, error_buffer_size,
               "fallback language tag must be a valid BCP 47 tag");
-    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
   }
 
   auto& state = runtime();
@@ -199,7 +199,7 @@ lattice_i18n_result_v1 lattice_i18n_initialize_v1(
   if (state.initialized) {
     set_error(error_buffer, error_buffer_size,
               "localization runtime is already initialized");
-    return LATTICE_I18N_RESULT_ALREADY_INITIALIZED;
+    return PLAINROOT_I18N_RESULT_ALREADY_INITIALIZED;
   }
   const char* selected = setlocale(LC_MESSAGES,
                                    options->locale_name == nullptr
@@ -208,18 +208,18 @@ lattice_i18n_result_v1 lattice_i18n_initialize_v1(
   if (selected == nullptr && options->locale_name != nullptr) {
     set_error(error_buffer, error_buffer_size,
               "requested message locale is not installed");
-    return LATTICE_I18N_RESULT_UNSUPPORTED_LOCALE;
+    return PLAINROOT_I18N_RESULT_UNSUPPORTED_LOCALE;
   }
   if (selected == nullptr) {
     selected = setlocale(LC_MESSAGES, "C");
-    (void)lattice::core::logging::write(
-        LATTICE_LOG_LEVEL_WARN, "lattice-i18n",
+    (void)plainroot::core::logging::write(
+        PLAINROOT_LOG_LEVEL_WARN, "plainroot-i18n",
         "session message locale is unavailable; using C locale");
   }
   if (selected == nullptr) {
     set_error(error_buffer, error_buffer_size,
               "unable to select a message locale");
-    return LATTICE_I18N_RESULT_INTERNAL_ERROR;
+    return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
   }
 
   try {
@@ -233,25 +233,25 @@ lattice_i18n_result_v1 lattice_i18n_initialize_v1(
   } catch (const std::bad_alloc&) {
     set_error(error_buffer, error_buffer_size,
               "unable to allocate localization state");
-    return LATTICE_I18N_RESULT_OUT_OF_MEMORY;
+    return PLAINROOT_I18N_RESULT_OUT_OF_MEMORY;
   }
   set_error(error_buffer, error_buffer_size, "");
-  return LATTICE_I18N_RESULT_OK;
+  return PLAINROOT_I18N_RESULT_OK;
 }
 
-lattice_i18n_result_v1 lattice_i18n_bind_domain_v1(
+plainroot_i18n_result_v1 plainroot_i18n_bind_domain_v1(
     const char* domain, const char* locale_directory, char* error_buffer,
     size_t error_buffer_size) {
   if (domain == nullptr || !valid_domain(domain)) {
     set_error(error_buffer, error_buffer_size, "invalid gettext domain");
-    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
   }
   auto& state = runtime();
   std::lock_guard lock(state.mutex);
   if (!state.initialized) {
     set_error(error_buffer, error_buffer_size,
               "initialize localization before binding a domain");
-    return LATTICE_I18N_RESULT_NOT_INITIALIZED;
+    return PLAINROOT_I18N_RESULT_NOT_INITIALIZED;
   }
   std::string directory;
   const char* resolved_directory =
@@ -259,17 +259,17 @@ lattice_i18n_result_v1 lattice_i18n_bind_domain_v1(
   if (resolved_directory == nullptr) {
     set_error(error_buffer, error_buffer_size,
               "locale directory must be an absolute path");
-    return LATTICE_I18N_RESULT_INVALID_ARGUMENT;
+    return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
   }
   const auto existing = state.domains.find(domain);
   if (existing != state.domains.end()) {
     if (existing->second == resolved_directory) {
       set_error(error_buffer, error_buffer_size, "");
-      return LATTICE_I18N_RESULT_OK;
+      return PLAINROOT_I18N_RESULT_OK;
     }
     set_error(error_buffer, error_buffer_size,
               "gettext domain is already bound to another directory");
-    return LATTICE_I18N_RESULT_DOMAIN_CONFLICT;
+    return PLAINROOT_I18N_RESULT_DOMAIN_CONFLICT;
   }
   std::unordered_map<std::string, std::string>::iterator inserted;
   try {
@@ -277,33 +277,33 @@ lattice_i18n_result_v1 lattice_i18n_bind_domain_v1(
   } catch (const std::bad_alloc&) {
     set_error(error_buffer, error_buffer_size,
               "unable to allocate gettext domain state");
-    return LATTICE_I18N_RESULT_OUT_OF_MEMORY;
+    return PLAINROOT_I18N_RESULT_OUT_OF_MEMORY;
   }
   if (bindtextdomain(domain, resolved_directory) == nullptr ||
       bind_textdomain_codeset(domain, "UTF-8") == nullptr) {
     state.domains.erase(inserted);
     set_error(error_buffer, error_buffer_size,
               "gettext could not bind the domain");
-    return LATTICE_I18N_RESULT_INTERNAL_ERROR;
+    return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
   }
   set_error(error_buffer, error_buffer_size, "");
-  return LATTICE_I18N_RESULT_OK;
+  return PLAINROOT_I18N_RESULT_OK;
 }
 
-const char* lattice_i18n_language_tag_v1(void) {
+const char* plainroot_i18n_language_tag_v1(void) {
   auto& state = runtime();
   std::lock_guard lock(state.mutex);
   return state.initialized ? state.language_tag.c_str() : nullptr;
 }
 
-const char* lattice_i18n_gettext_v1(const char* domain,
+const char* plainroot_i18n_gettext_v1(const char* domain,
                                     const char* message) {
   if (domain == nullptr || message == nullptr || !domain_bound(domain))
     return message;
   return dgettext(domain, message);
 }
 
-const char* lattice_i18n_pgettext_v1(const char* domain, const char* context,
+const char* plainroot_i18n_pgettext_v1(const char* domain, const char* context,
                                      const char* message) {
   if (domain == nullptr || context == nullptr || message == nullptr ||
       !domain_bound(domain))
@@ -319,7 +319,7 @@ const char* lattice_i18n_pgettext_v1(const char* domain, const char* context,
   }
 }
 
-const char* lattice_i18n_ngettext_v1(const char* domain, const char* singular,
+const char* plainroot_i18n_ngettext_v1(const char* domain, const char* singular,
                                      const char* plural, uint64_t count) {
   if (singular == nullptr || plural == nullptr || domain == nullptr ||
       count > ULONG_MAX || !domain_bound(domain))
@@ -329,7 +329,7 @@ const char* lattice_i18n_ngettext_v1(const char* domain, const char* singular,
   return dngettext(domain, singular, plural, static_cast<unsigned long>(count));
 }
 
-const char* lattice_i18n_npgettext_v1(const char* domain,
+const char* plainroot_i18n_npgettext_v1(const char* domain,
                                       const char* context,
                                       const char* singular,
                                       const char* plural, uint64_t count) {

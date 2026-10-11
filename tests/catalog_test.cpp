@@ -1,4 +1,4 @@
-#include <lattice/i18n/i18n.h>
+#include <plainroot/i18n/i18n.h>
 
 #include <array>
 #include <cstring>
@@ -30,23 +30,23 @@ int main(int argc, char** argv) {
   }
 
   std::array<char, 256> error{};
-  lattice_i18n_options_v1 options{};
+  plainroot_i18n_options_v1 options{};
   options.struct_size = sizeof(options);
   options.locale_name = argv[1];
   options.fallback_language_tag = "en-US";
-  if (lattice_i18n_initialize_v1(&options, error.data(), error.size()) !=
-      LATTICE_I18N_RESULT_OK)
+  if (plainroot_i18n_initialize_v1(&options, error.data(), error.size()) !=
+      PLAINROOT_I18N_RESULT_OK)
     return fail("could not initialize the requested locale");
-  if (!equals(lattice_i18n_language_tag_v1(), argv[2]))
+  if (!equals(plainroot_i18n_language_tag_v1(), argv[2]))
     return fail("normalized language tag did not match the requested locale");
-  if (lattice_i18n_bind_domain_v1("lattice-i18n-tests", argv[4],
+  if (plainroot_i18n_bind_domain_v1("plainroot-i18n-tests", argv[4],
                                   error.data(), error.size()) !=
-      LATTICE_I18N_RESULT_OK)
+      PLAINROOT_I18N_RESULT_OK)
     return fail("could not bind the fixture catalog");
 
   const std::string_view language(argv[3]);
   const std::string expected_open = "open-" + std::string(language);
-  if (!equals(lattice_i18n_pgettext_v1("lattice-i18n-tests", "menu", "Open"),
+  if (!equals(plainroot_i18n_pgettext_v1("plainroot-i18n-tests", "menu", "Open"),
               expected_open))
     return fail("contextual lookup did not return its catalog translation");
 
@@ -75,21 +75,21 @@ int main(int argc, char** argv) {
     const std::string expected = std::string(argv[3]) + "-" + test_case.form;
     const std::string expected_context =
         std::string(argv[3]) + "-context-" + test_case.form;
-    if (!equals(lattice_i18n_ngettext_v1("lattice-i18n-tests", "item",
+    if (!equals(plainroot_i18n_ngettext_v1("plainroot-i18n-tests", "item",
                                          "items", test_case.count),
                 expected))
       return fail("plural lookup selected the wrong language form");
-    if (!equals(lattice_i18n_npgettext_v1(
-                    "lattice-i18n-tests", "inventory", "widget", "widgets",
+    if (!equals(plainroot_i18n_npgettext_v1(
+                    "plainroot-i18n-tests", "inventory", "widget", "widgets",
                     test_case.count),
                 expected_context))
       return fail("contextual plural lookup selected the wrong language form");
   }
 
   constexpr char missing[] = "missing fixture message";
-  if (!equals(lattice_i18n_gettext_v1("lattice-i18n-tests", missing), missing))
+  if (!equals(plainroot_i18n_gettext_v1("plainroot-i18n-tests", missing), missing))
     return fail("missing catalog entries did not fall back to source text");
-  if (!equals(lattice_i18n_gettext_v1("unbound-test-domain", "Open"), "Open"))
+  if (!equals(plainroot_i18n_gettext_v1("unbound-test-domain", "Open"), "Open"))
     return fail("unbound domains did not remain isolated");
   return 0;
 }

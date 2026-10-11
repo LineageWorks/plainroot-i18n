@@ -1,0 +1,5 @@
+PLAINROOT_I18N_0.1 {
+  global:
+    plainroot_i18n_*;
+  local: *;
+};

@@ -1,5 +1,5 @@
 project(
-  'lattice-i18n',
+  'plainroot-i18n',
   ['c', 'cpp'],
   version: '0.1.0',
   license: 'LGPL-3.0-or-later',
@@ -12,7 +12,7 @@ project(
   ],
 )
 
-core_dep = dependency('lattice-core', version: '>= 0.1.0')
+core_dep = dependency('plainroot-core', version: '>= 0.1.0')
 cpp = meson.get_compiler('cpp')
 intl_dep = cpp.find_library('intl', required: false)
 intl_dependencies = []
@@ -26,37 +26,37 @@ endif
 
 locale_dir = join_paths(get_option('prefix'), get_option('localedir'))
 i18n_library = library(
-  'lattice-i18n',
+  'plainroot-i18n',
   'src/i18n.cpp',
   dependencies: [core_dep] + intl_dependencies,
   include_directories: include_directories('include'),
   cpp_args: [
-    '-DLATTICE_I18N_BUILD',
-    '-DLATTICE_I18N_DEFAULT_LOCALE_DIR="' + locale_dir + '"',
+    '-DPLAINROOT_I18N_BUILD',
+    '-DPLAINROOT_I18N_DEFAULT_LOCALE_DIR="' + locale_dir + '"',
     '-fvisibility-inlines-hidden',
   ],
   version: meson.project_version(),
   soversion: '0',
   gnu_symbol_visibility: 'hidden',
   link_args: ['-Wl,--version-script=' +
-    (meson.current_source_dir() / 'lattice-i18n.map')],
-  link_depends: files('lattice-i18n.map'),
+    (meson.current_source_dir() / 'plainroot-i18n.map')],
+  link_depends: files('plainroot-i18n.map'),
   install: true,
 )
 
 install_headers(
-  'include/lattice/i18n/i18n.h',
-  subdir: 'lattice/i18n',
+  'include/plainroot/i18n/i18n.h',
+  subdir: 'plainroot/i18n',
 )
 
 pkg = import('pkgconfig')
 pkg.generate(
   i18n_library,
-  name: 'lattice-i18n',
-  description: 'Locale initialization and gettext catalog lookup for LatticeDesktop',
+  name: 'plainroot-i18n',
+  description: 'Locale initialization and gettext catalog lookup for PlainrootDE',
   version: meson.project_version(),
   subdirs: '.',
-  requires: ['lattice-core >= 0.1.0'],
+  requires: ['plainroot-core >= 0.1.0'],
   libraries_private: intl_dep.found() ? ['intl'] : [],
 )
 
