@@ -59,3 +59,5 @@ pkg.generate(
   requires: ['lattice-core >= 0.1.0'],
   libraries_private: intl_dep.found() ? ['intl'] : [],
 )
+
+subdir('tests')

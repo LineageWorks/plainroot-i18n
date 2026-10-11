@@ -1,0 +1,22 @@
+msgid ""
+msgstr ""
+"Language: de\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "menu"
+msgid "Open"
+msgstr "open-de"
+
+msgid "item"
+msgid_plural "items"
+msgstr[0] "de-one"
+msgstr[1] "de-many"
+
+msgctxt "inventory"
+msgid "widget"
+msgid_plural "widgets"
+msgstr[0] "de-context-one"
+msgstr[1] "de-context-many"

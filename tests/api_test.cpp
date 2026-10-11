@@ -1,0 +1,99 @@
+#include <lattice/i18n/i18n.h>
+
+#include <array>
+#include <cstring>
+#include <iostream>
+
+namespace {
+
+int failures = 0;
+
+void check(bool condition, const char* description) {
+  if (condition) return;
+  std::cerr << "FAIL: " << description << '\n';
+  ++failures;
+}
+
+}  // namespace
+
+int main() {
+  check(lattice_i18n_abi_version() == LATTICE_I18N_ABI_VERSION,
+        "reports the public ABI version");
+  check(lattice_i18n_language_tag_v1() == nullptr,
+        "has no language tag before initialization");
+
+  std::array<char, 256> error{};
+  check(lattice_i18n_bind_domain_v1("test-domain", "/", error.data(),
+                                    error.size()) ==
+            LATTICE_I18N_RESULT_NOT_INITIALIZED,
+        "requires initialization before domain binding");
+
+  lattice_i18n_options_v1 options{};
+  options.struct_size = sizeof(options);
+  options.locale_name = "invalid-lattice-test-locale";
+  check(lattice_i18n_initialize_v1(&options, error.data(), error.size()) ==
+            LATTICE_I18N_RESULT_UNSUPPORTED_LOCALE,
+        "rejects an unavailable explicit locale without initializing");
+  check(lattice_i18n_language_tag_v1() == nullptr,
+        "remains uninitialized after rejecting a locale");
+
+  options.locale_name = "C";
+  options.fallback_language_tag = "en-US";
+  check(lattice_i18n_initialize_v1(&options, error.data(), error.size()) ==
+            LATTICE_I18N_RESULT_OK,
+        "initializes with the C locale");
+  const char* language_tag = lattice_i18n_language_tag_v1();
+  check(language_tag != nullptr && std::strcmp(language_tag, "en-US") == 0,
+        "uses the configured fallback language tag for the C locale");
+
+  check(lattice_i18n_bind_domain_v1("test-domain", "relative/path",
+                                    error.data(), error.size()) ==
+            LATTICE_I18N_RESULT_INVALID_ARGUMENT,
+        "rejects a relative catalog directory");
+  check(lattice_i18n_bind_domain_v1("bad.domain", "/", error.data(),
+                                    error.size()) ==
+            LATTICE_I18N_RESULT_INVALID_ARGUMENT,
+        "rejects an invalid domain name");
+  check(lattice_i18n_bind_domain_v1("test-domain", "/", error.data(),
+                                    error.size()) == LATTICE_I18N_RESULT_OK,
+        "binds a valid domain to an absolute catalog directory");
+  check(lattice_i18n_bind_domain_v1("test-domain", "/", error.data(),
+                                    error.size()) == LATTICE_I18N_RESULT_OK,
+        "allows an identical domain binding");
+  check(lattice_i18n_bind_domain_v1("test-domain", "/usr", error.data(),
+                                    error.size()) ==
+            LATTICE_I18N_RESULT_DOMAIN_CONFLICT,
+        "rejects rebinding a domain to a different directory");
+
+  constexpr char source[] = "A source message";
+  check(std::strcmp(lattice_i18n_gettext_v1("test-domain", source), source) ==
+            0,
+        "falls back to the source message when a catalog entry is absent");
+  check(std::strcmp(lattice_i18n_gettext_v1("unbound-domain", source),
+                    source) == 0,
+        "does not require binding a domain to use source text");
+  check(std::strcmp(lattice_i18n_pgettext_v1("test-domain", "button",
+                                            source), source) == 0,
+        "contextual lookup falls back to its source message");
+  check(std::strcmp(lattice_i18n_ngettext_v1("test-domain", "one item",
+                                              "many items", 1),
+                    "one item") == 0 &&
+            std::strcmp(lattice_i18n_ngettext_v1("test-domain", "one item",
+                                                "many items", 2),
+                        "many items") == 0,
+        "plural lookup selects singular and plural source fallbacks");
+  check(std::strcmp(lattice_i18n_npgettext_v1(
+                        "test-domain", "inventory", "one item",
+                        "many items", 1),
+                    "one item") == 0 &&
+            std::strcmp(lattice_i18n_npgettext_v1(
+                            "test-domain", "inventory", "one item",
+                            "many items", 2),
+                        "many items") == 0,
+        "contextual plural lookup selects source fallbacks");
+  check(lattice_i18n_initialize_v1(&options, error.data(), error.size()) ==
+            LATTICE_I18N_RESULT_ALREADY_INITIALIZED,
+        "rejects a second process-wide initialization");
+
+  return failures == 0 ? 0 : 1;
+}

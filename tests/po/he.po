@@ -1,0 +1,22 @@
+msgid ""
+msgstr ""
+"Language: he\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "menu"
+msgid "Open"
+msgstr "open-he"
+
+msgid "item"
+msgid_plural "items"
+msgstr[0] "he-one"
+msgstr[1] "he-many"
+
+msgctxt "inventory"
+msgid "widget"
+msgid_plural "widgets"
+msgstr[0] "he-context-one"
+msgstr[1] "he-context-many"
