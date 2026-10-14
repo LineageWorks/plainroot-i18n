@@ -77,10 +77,9 @@ PLAINROOT_I18N_API const char *plainroot_i18n_language_tag_v1(void);
 PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
 plainroot_i18n_get_layout_direction_v1(void);
 
-/* Return the common layout direction for a BCP 47 language tag. An explicit
- * script subtag takes precedence over the language default (for example,
- * az-Arab is RTL and ar-Latn is LTR). NULL or malformed tags, and tags with
- * no recognized RTL script or language, default to LTR. */
+/* Return the common layout direction for a BCP 47 language tag, using ICU's
+ * locale data. Script and region subtags are resolved according to the locale
+ * data. NULL or malformed tags default to LTR. */
 PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
 plainroot_i18n_get_layout_direction_for_tag_v1(const char *language_tag);
 

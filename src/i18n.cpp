@@ -4,7 +4,10 @@
 
 #include <plainroot/core/log.hpp>
 
-#include <algorithm>
+#include <unicode/uloc.h>
+#include <unicode/utypes.h>
+
+#include <array>
 #include <cctype>
 #include <climits>
 #include <cstdio>
@@ -66,68 +69,24 @@ bool valid_language_tag(std::string_view tag) {
   return true;
 }
 
-bool ascii_equal_fold(std::string_view left, std::string_view right) {
-  if (left.size() != right.size()) return false;
-  for (size_t index = 0; index < left.size(); ++index) {
-    const auto left_character =
-        static_cast<unsigned char>(left[index]);
-    const auto right_character =
-        static_cast<unsigned char>(right[index]);
-    if (std::tolower(left_character) != std::tolower(right_character))
-      return false;
-  }
-  return true;
-}
-
-bool rtl_language(std::string_view language) {
-  constexpr std::string_view rtl_languages[] = {
-      "ar", "arc", "bal", "bgn", "bqi", "ckb", "dv",  "fa",
-      "glk", "he",  "khw", "ks",  "ku",  "lrc", "mzn", "pbu",
-      "prs", "ps",  "sd",  "ug",  "ur",  "yi"};
-  for (const auto candidate : rtl_languages)
-    if (ascii_equal_fold(language, candidate)) return true;
-  return false;
-}
-
-bool rtl_script(std::string_view script) {
-  constexpr std::string_view rtl_scripts[] = {
-      "Adlm", "Arab", "Armi", "Avst", "Chrs", "Elym", "Hatr",
-      "Hebr", "Hung", "Khar", "Lydi", "Mand", "Mani", "Mend",
-      "Merc", "Mero", "Narb", "Nbat", "Nkoo", "Orkh", "Palm",
-      "Phli", "Phlp", "Prti", "Rohg", "Samr", "Sarb", "Sogd",
-      "Sogo", "Syrc", "Thaa", "Yezi"};
-  for (const auto candidate : rtl_scripts)
-    if (ascii_equal_fold(script, candidate)) return true;
-  return false;
-}
-
 plainroot_i18n_layout_direction_v1 layout_direction_for_tag(
     std::string_view tag) {
   if (!valid_language_tag(tag)) return PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
-
-  const size_t language_end = tag.find('-');
-  const auto language = tag.substr(0, language_end);
-  size_t start = language_end == std::string_view::npos ? tag.size()
-                                                        : language_end + 1;
-  while (start < tag.size()) {
-    const size_t end = tag.find('-', start);
-    const size_t part_end = end == std::string_view::npos ? tag.size() : end;
-    const auto subtag = tag.substr(start, part_end - start);
-    // A singleton begins a BCP 47 extension/private-use sequence. Subtags
-    // after it must not be mistaken for the language's script.
-    if (subtag.size() == 1) break;
-    if (subtag.size() == 4 &&
-        std::all_of(subtag.begin(), subtag.end(), [](char character) {
-          return std::isalpha(static_cast<unsigned char>(character));
-        })) {
-      return rtl_script(subtag) ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
-                                : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
-    }
-    if (end == std::string_view::npos) break;
-    start = end + 1;
-  }
-  return rtl_language(language) ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
-                                : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+  const std::string language_tag(tag);
+  std::array<char, ULOC_FULLNAME_CAPACITY> locale_id{};
+  int32_t parsed_length = 0;
+  UErrorCode status = U_ZERO_ERROR;
+  const int32_t locale_length = uloc_forLanguageTag(
+      language_tag.c_str(), locale_id.data(),
+      static_cast<int32_t>(locale_id.size()), &parsed_length, &status);
+  if (U_FAILURE(status) ||
+      parsed_length != static_cast<int32_t>(language_tag.size()) ||
+      locale_length < 0 ||
+      locale_length >= static_cast<int32_t>(locale_id.size()))
+    return PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+  return uloc_isRightToLeft(locale_id.data())
+             ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
+             : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
 }
 
 bool valid_domain(std::string_view domain) {

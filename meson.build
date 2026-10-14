@@ -13,6 +13,8 @@ project(
 )
 
 core_dep = dependency('plainroot-core', version: '>= 0.1.0')
+icu_uc_dep = dependency('icu-uc')
+icu_dep = dependency('icu-i18n')
 cpp = meson.get_compiler('cpp')
 intl_dep = cpp.find_library('intl', required: false)
 intl_dependencies = []
@@ -28,7 +30,7 @@ locale_dir = join_paths(get_option('prefix'), get_option('localedir'))
 i18n_library = library(
   'plainroot-i18n',
   'src/i18n.cpp',
-  dependencies: [core_dep] + intl_dependencies,
+  dependencies: [core_dep, icu_uc_dep, icu_dep] + intl_dependencies,
   include_directories: include_directories('include'),
   cpp_args: [
     '-DPLAINROOT_I18N_BUILD',
@@ -53,10 +55,11 @@ pkg = import('pkgconfig')
 pkg.generate(
   i18n_library,
   name: 'plainroot-i18n',
-  description: 'Locale initialization and gettext catalog lookup for PlainrootDE',
+  description: 'Locale metadata and gettext catalog lookup for PlainrootDE',
   version: meson.project_version(),
   subdirs: '.',
   requires: ['plainroot-core >= 0.1.0'],
+  requires_private: ['icu-i18n', 'icu-uc'],
   libraries_private: intl_dep.found() ? ['intl'] : [],
 )
 

@@ -13,12 +13,11 @@ Missing catalog entries fall back to the original message. ABI v1 does not
 support runtime locale changes or locale-aware date and number formatting.
 
 The API also provides the active locale's common layout direction and a
-language-tag query for component-specific language overrides. Direction is a
-locale-derived default for common RTL languages and script subtags. An
-explicit script takes precedence, so `az-Arab` is RTL while `ar-Latn` is LTR.
-Invalid tags, and tags with no recognized RTL script or language, default to
-LTR. Applications may override direction for individual components, such as
-embedded text with a different language from the application locale.
+language-tag query for component-specific language overrides. ICU locale data
+resolves script and region subtags, so `az-Arab` is RTL while `ar-Latn` is LTR.
+Malformed or unsupported tags default to LTR. Applications may override
+direction for individual components, such as embedded text with a different
+language from the application locale.
 
 Consumers should call `plainroot_i18n_initialize_v1` during application startup,
 then bind each owned domain with `plainroot_i18n_bind_domain_v1`. Passing a null
@@ -35,9 +34,14 @@ For gettext extraction with xgettext, use these keyword specifications:
 --keyword=plainroot_i18n_npgettext_v1:2c,3,4
 ```
 
-The project uses gettext's installed runtime (`libintl`, which libc provides on
-some systems) and Meson/pkg-config metadata. `xgettext`, `msgfmt`, and
-`msgmerge` are catalog tooling, not runtime library dependencies.
+ICU4C is a private runtime dependency. Its locale data supplies the base for
+direction now and will support future locale-aware formatting APIs. Gettext
+continues to own translated messages and catalog plural selection. ICU's C++
+types stay behind the Plainroot C ABI.
+
+The project uses ICU4C, gettext's installed runtime (`libintl`, which libc
+provides on some systems), and Meson/pkg-config metadata. `xgettext`, `msgfmt`,
+and `msgmerge` are catalog tooling, not runtime library dependencies.
 
 ## License
 
