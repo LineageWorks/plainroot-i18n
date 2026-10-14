@@ -21,6 +21,37 @@ int main() {
         "reports the public ABI version");
   check(plainroot_i18n_language_tag_v1() == nullptr,
         "has no language tag before initialization");
+  check(plainroot_i18n_get_layout_direction_v1() ==
+            PLAINROOT_I18N_LAYOUT_DIRECTION_LTR,
+        "defaults to LTR before initialization");
+  check(plainroot_i18n_get_layout_direction_for_tag_v1(nullptr) ==
+            PLAINROOT_I18N_LAYOUT_DIRECTION_LTR,
+        "defaults to LTR for a missing tag");
+
+  struct DirectionCase {
+    const char* tag;
+    plainroot_i18n_layout_direction_v1 direction;
+  };
+  constexpr DirectionCase direction_cases[] = {
+      {"en-US", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+      {"de-DE", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+      {"ru-RU", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+      {"ar", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"ar-EG", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"he-IL", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"fa-IR", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"ur-PK", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"az-Arab", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"ar-Latn", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+      {"en-Arab", PLAINROOT_I18N_LAYOUT_DIRECTION_RTL},
+      {"en-u-nu-arab", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+      {"not_a_tag", PLAINROOT_I18N_LAYOUT_DIRECTION_LTR},
+  };
+  for (const auto& test_case : direction_cases) {
+    check(plainroot_i18n_get_layout_direction_for_tag_v1(test_case.tag) ==
+              test_case.direction,
+          "derives direction from common language and script subtags");
+  }
 
   std::array<char, 256> error{};
   check(plainroot_i18n_bind_domain_v1("test-domain", "/", error.data(),
@@ -45,6 +76,9 @@ int main() {
   const char* language_tag = plainroot_i18n_language_tag_v1();
   check(language_tag != nullptr && std::strcmp(language_tag, "en-US") == 0,
         "uses the configured fallback language tag for the C locale");
+  check(plainroot_i18n_get_layout_direction_v1() ==
+            PLAINROOT_I18N_LAYOUT_DIRECTION_LTR,
+        "reports direction for the active fallback language");
 
   check(plainroot_i18n_bind_domain_v1("test-domain", "relative/path",
                                     error.data(), error.size()) ==

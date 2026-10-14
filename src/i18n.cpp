@@ -4,6 +4,7 @@
 
 #include <plainroot/core/log.hpp>
 
+#include <algorithm>
 #include <cctype>
 #include <climits>
 #include <cstdio>
@@ -23,6 +24,8 @@ struct RuntimeState {
   bool initialized = false;
   std::string locale_name;
   std::string language_tag;
+  plainroot_i18n_layout_direction_v1 layout_direction =
+      PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
   std::string fallback_language_tag = "en-US";
   std::unordered_map<std::string, std::string> domains;
 };
@@ -61,6 +64,70 @@ bool valid_language_tag(std::string_view tag) {
     start = end + 1;
   }
   return true;
+}
+
+bool ascii_equal_fold(std::string_view left, std::string_view right) {
+  if (left.size() != right.size()) return false;
+  for (size_t index = 0; index < left.size(); ++index) {
+    const auto left_character =
+        static_cast<unsigned char>(left[index]);
+    const auto right_character =
+        static_cast<unsigned char>(right[index]);
+    if (std::tolower(left_character) != std::tolower(right_character))
+      return false;
+  }
+  return true;
+}
+
+bool rtl_language(std::string_view language) {
+  constexpr std::string_view rtl_languages[] = {
+      "ar", "arc", "bal", "bgn", "bqi", "ckb", "dv",  "fa",
+      "glk", "he",  "khw", "ks",  "ku",  "lrc", "mzn", "pbu",
+      "prs", "ps",  "sd",  "ug",  "ur",  "yi"};
+  for (const auto candidate : rtl_languages)
+    if (ascii_equal_fold(language, candidate)) return true;
+  return false;
+}
+
+bool rtl_script(std::string_view script) {
+  constexpr std::string_view rtl_scripts[] = {
+      "Adlm", "Arab", "Armi", "Avst", "Chrs", "Elym", "Hatr",
+      "Hebr", "Hung", "Khar", "Lydi", "Mand", "Mani", "Mend",
+      "Merc", "Mero", "Narb", "Nbat", "Nkoo", "Orkh", "Palm",
+      "Phli", "Phlp", "Prti", "Rohg", "Samr", "Sarb", "Sogd",
+      "Sogo", "Syrc", "Thaa", "Yezi"};
+  for (const auto candidate : rtl_scripts)
+    if (ascii_equal_fold(script, candidate)) return true;
+  return false;
+}
+
+plainroot_i18n_layout_direction_v1 layout_direction_for_tag(
+    std::string_view tag) {
+  if (!valid_language_tag(tag)) return PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+
+  const size_t language_end = tag.find('-');
+  const auto language = tag.substr(0, language_end);
+  size_t start = language_end == std::string_view::npos ? tag.size()
+                                                        : language_end + 1;
+  while (start < tag.size()) {
+    const size_t end = tag.find('-', start);
+    const size_t part_end = end == std::string_view::npos ? tag.size() : end;
+    const auto subtag = tag.substr(start, part_end - start);
+    // A singleton begins a BCP 47 extension/private-use sequence. Subtags
+    // after it must not be mistaken for the language's script.
+    if (subtag.size() == 1) break;
+    if (subtag.size() == 4 &&
+        std::all_of(subtag.begin(), subtag.end(), [](char character) {
+          return std::isalpha(static_cast<unsigned char>(character));
+        })) {
+      return rtl_script(subtag) ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
+                                : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+    }
+    if (end == std::string_view::npos) break;
+    start = end + 1;
+  }
+  return rtl_language(language) ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
+                                : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
 }
 
 bool valid_domain(std::string_view domain) {
@@ -229,6 +296,7 @@ plainroot_i18n_result_v1 plainroot_i18n_initialize_v1(
                                       : options->fallback_language_tag;
     state.language_tag = normalize_locale(state.locale_name,
                                           state.fallback_language_tag);
+    state.layout_direction = layout_direction_for_tag(state.language_tag);
     state.initialized = true;
   } catch (const std::bad_alloc&) {
     set_error(error_buffer, error_buffer_size,
@@ -294,6 +362,20 @@ const char* plainroot_i18n_language_tag_v1(void) {
   auto& state = runtime();
   std::lock_guard lock(state.mutex);
   return state.initialized ? state.language_tag.c_str() : nullptr;
+}
+
+plainroot_i18n_layout_direction_v1 plainroot_i18n_get_layout_direction_v1(void) {
+  auto& state = runtime();
+  std::lock_guard lock(state.mutex);
+  return state.initialized ? state.layout_direction
+                           : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+}
+
+plainroot_i18n_layout_direction_v1
+plainroot_i18n_get_layout_direction_for_tag_v1(const char* language_tag) {
+  return language_tag == nullptr
+             ? PLAINROOT_I18N_LAYOUT_DIRECTION_LTR
+             : layout_direction_for_tag(language_tag);
 }
 
 const char* plainroot_i18n_gettext_v1(const char* domain,

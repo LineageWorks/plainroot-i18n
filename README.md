@@ -12,6 +12,14 @@ contextual-plural lookup. Translation results are borrowed UTF-8 strings.
 Missing catalog entries fall back to the original message. ABI v1 does not
 support runtime locale changes or locale-aware date and number formatting.
 
+The API also provides the active locale's common layout direction and a
+language-tag query for component-specific language overrides. Direction is a
+locale-derived default for common RTL languages and script subtags. An
+explicit script takes precedence, so `az-Arab` is RTL while `ar-Latn` is LTR.
+Invalid tags, and tags with no recognized RTL script or language, default to
+LTR. Applications may override direction for individual components, such as
+embedded text with a different language from the application locale.
+
 Consumers should call `plainroot_i18n_initialize_v1` during application startup,
 then bind each owned domain with `plainroot_i18n_bind_domain_v1`. Passing a null
 locale root uses `PLAINROOT_I18N_LOCALE_DIR`, if set, or the configured install

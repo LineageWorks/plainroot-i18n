@@ -33,6 +33,11 @@ typedef enum plainroot_i18n_result_v1 {
   PLAINROOT_I18N_RESULT_INTERNAL_ERROR = 7,
 } plainroot_i18n_result_v1;
 
+typedef enum plainroot_i18n_layout_direction_v1 {
+  PLAINROOT_I18N_LAYOUT_DIRECTION_LTR = 1,
+  PLAINROOT_I18N_LAYOUT_DIRECTION_RTL = 2,
+} plainroot_i18n_layout_direction_v1;
+
 typedef struct plainroot_i18n_options_v1 {
   uint32_t struct_size;
   /* Optional POSIX locale name. NULL selects the session environment. */
@@ -65,6 +70,19 @@ PLAINROOT_I18N_API plainroot_i18n_result_v1 plainroot_i18n_bind_domain_v1(
  * returned pointer is process-owned and remains valid until process exit.
  * Returns NULL before initialization. */
 PLAINROOT_I18N_API const char *plainroot_i18n_language_tag_v1(void);
+
+/* Return the common layout direction for the active language. Before
+ * initialization this returns LTR. The result is a locale-derived default;
+ * applications may still override direction for individual components. */
+PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
+plainroot_i18n_get_layout_direction_v1(void);
+
+/* Return the common layout direction for a BCP 47 language tag. An explicit
+ * script subtag takes precedence over the language default (for example,
+ * az-Arab is RTL and ar-Latn is LTR). NULL or malformed tags, and tags with
+ * no recognized RTL script or language, default to LTR. */
+PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
+plainroot_i18n_get_layout_direction_for_tag_v1(const char *language_tag);
 
 /* Translation pointers are borrowed from the source message or catalog and
  * remain valid until process exit. Unbound domains and missing entries fall

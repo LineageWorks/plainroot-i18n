@@ -7,6 +7,24 @@ api_test = executable(
 )
 test('i18n API validation and source fallback', api_test)
 
+direction_test = executable(
+  'plainroot-i18n-direction-tests',
+  'direction_test.cpp',
+  link_with: i18n_library,
+  dependencies: core_dep,
+  include_directories: include_directories('../include'),
+)
+test('i18n active layout direction', direction_test)
+
+direction_c_test = executable(
+  'plainroot-i18n-direction-c-tests',
+  'direction_c_test.c',
+  link_with: i18n_library,
+  dependencies: core_dep,
+  include_directories: include_directories('../include'),
+)
+test('i18n C API layout direction', direction_c_test)
+
 subdir('po')
 
 catalog_test = executable(
