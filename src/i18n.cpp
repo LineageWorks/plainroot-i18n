@@ -5,15 +5,20 @@
 #include <plainroot/core/log.hpp>
 
 #include <unicode/uloc.h>
+#include <unicode/unum.h>
+#include <unicode/ustring.h>
 #include <unicode/utypes.h>
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <climits>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <locale.h>
+#include <memory>
 #include <mutex>
 #include <new>
 #include <string>
@@ -87,6 +92,70 @@ plainroot_i18n_layout_direction_v1 layout_direction_for_tag(
   return uloc_isRightToLeft(locale_id.data())
              ? PLAINROOT_I18N_LAYOUT_DIRECTION_RTL
              : PLAINROOT_I18N_LAYOUT_DIRECTION_LTR;
+}
+
+bool locale_id_for_tag(std::string_view tag,
+                       std::array<char, ULOC_FULLNAME_CAPACITY>* locale_id) {
+  if (locale_id == nullptr || !valid_language_tag(tag)) return false;
+  const std::string language_tag(tag);
+  int32_t parsed_length = 0;
+  UErrorCode status = U_ZERO_ERROR;
+  const int32_t locale_length = uloc_forLanguageTag(
+      language_tag.c_str(), locale_id->data(),
+      static_cast<int32_t>(locale_id->size()), &parsed_length, &status);
+  return U_SUCCESS(status) &&
+      parsed_length == static_cast<int32_t>(language_tag.size()) &&
+      locale_length >= 0 &&
+      locale_length < static_cast<int32_t>(locale_id->size());
+}
+
+struct NumberFormatCache {
+  std::string locale_id;
+  uint32_t minimum_integer_digits = 0;
+  uint32_t minimum_fraction_digits = 0;
+  uint32_t maximum_fraction_digits = 0;
+  uint32_t use_grouping = 0;
+  bool initialized = false;
+  std::unique_ptr<UNumberFormat, decltype(&unum_close)> formatter{
+      nullptr, &unum_close};
+};
+
+UNumberFormat* cached_number_formatter(
+    const char* locale_id, uint32_t minimum_integer_digits,
+    uint32_t minimum_fraction_digits, uint32_t maximum_fraction_digits,
+    uint32_t use_grouping, UErrorCode* status) {
+  static thread_local NumberFormatCache cache;
+  if (cache.initialized && cache.locale_id == locale_id &&
+      cache.minimum_integer_digits == minimum_integer_digits &&
+      cache.minimum_fraction_digits == minimum_fraction_digits &&
+      cache.maximum_fraction_digits == maximum_fraction_digits &&
+      cache.use_grouping == use_grouping) {
+    *status = U_ZERO_ERROR;
+    return cache.formatter.get();
+  }
+
+  std::unique_ptr<UNumberFormat, decltype(&unum_close)> formatter(
+      unum_open(UNUM_DECIMAL, nullptr, 0, locale_id, nullptr, status),
+      &unum_close);
+  if (U_FAILURE(*status) || formatter == nullptr) return nullptr;
+  unum_setAttribute(formatter.get(), UNUM_GROUPING_USED,
+                    use_grouping != 0 ? 1 : 0);
+  unum_setAttribute(formatter.get(), UNUM_MIN_INTEGER_DIGITS,
+                    static_cast<int32_t>(minimum_integer_digits == 0
+                        ? 1 : minimum_integer_digits));
+  unum_setAttribute(formatter.get(), UNUM_MIN_FRACTION_DIGITS,
+                    static_cast<int32_t>(minimum_fraction_digits));
+  unum_setAttribute(formatter.get(), UNUM_MAX_FRACTION_DIGITS,
+                    static_cast<int32_t>(maximum_fraction_digits));
+
+  cache.locale_id = locale_id;
+  cache.minimum_integer_digits = minimum_integer_digits;
+  cache.minimum_fraction_digits = minimum_fraction_digits;
+  cache.maximum_fraction_digits = maximum_fraction_digits;
+  cache.use_grouping = use_grouping;
+  cache.formatter = std::move(formatter);
+  cache.initialized = true;
+  return cache.formatter.get();
 }
 
 bool valid_domain(std::string_view domain) {
@@ -335,6 +404,79 @@ plainroot_i18n_get_layout_direction_for_tag_v1(const char* language_tag) {
   return language_tag == nullptr
              ? PLAINROOT_I18N_LAYOUT_DIRECTION_LTR
              : layout_direction_for_tag(language_tag);
+}
+
+plainroot_i18n_result_v1 plainroot_i18n_format_number_for_tag_v1(
+    const char* language_tag, double value, uint32_t minimum_integer_digits,
+    uint32_t minimum_fraction_digits, uint32_t maximum_fraction_digits,
+    uint32_t use_grouping, char* output_utf8, size_t output_capacity,
+    size_t* output_length) {
+  if (output_length != nullptr) *output_length = 0;
+  if (output_utf8 != nullptr && output_capacity != 0) output_utf8[0] = '\0';
+  if (!std::isfinite(value) || minimum_integer_digits > 32 ||
+      minimum_fraction_digits > maximum_fraction_digits ||
+      maximum_fraction_digits > 20 || use_grouping > 1 ||
+      (output_utf8 == nullptr && output_capacity != 0) ||
+      output_length == nullptr)
+    return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
+
+  try {
+    std::string selected_tag;
+    if (language_tag == nullptr) {
+      auto& state = runtime();
+      std::lock_guard lock(state.mutex);
+      if (!state.initialized) return PLAINROOT_I18N_RESULT_NOT_INITIALIZED;
+      selected_tag = state.language_tag;
+    } else {
+      selected_tag = language_tag;
+    }
+
+    std::array<char, ULOC_FULLNAME_CAPACITY> locale_id{};
+    if (!locale_id_for_tag(selected_tag, &locale_id))
+      return PLAINROOT_I18N_RESULT_INVALID_ARGUMENT;
+
+    UErrorCode status = U_ZERO_ERROR;
+    UNumberFormat* formatter = cached_number_formatter(
+        locale_id.data(), minimum_integer_digits, minimum_fraction_digits,
+        maximum_fraction_digits, use_grouping, &status);
+    if (U_FAILURE(status) || formatter == nullptr)
+      return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+
+    std::array<UChar, 512> formatted{};
+    status = U_ZERO_ERROR;
+    const int32_t formatted_length = unum_formatDouble(
+        formatter, value, formatted.data(),
+        static_cast<int32_t>(formatted.size()), nullptr, &status);
+    if (U_FAILURE(status) || formatted_length < 0 ||
+        formatted_length >= static_cast<int32_t>(formatted.size()))
+      return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+
+    int32_t utf8_length = 0;
+    status = U_ZERO_ERROR;
+    (void)u_strToUTF8(nullptr, 0, &utf8_length, formatted.data(),
+                      formatted_length, &status);
+    if (status != U_BUFFER_OVERFLOW_ERROR && U_FAILURE(status))
+      return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+    if (utf8_length < 0) return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+    *output_length = static_cast<size_t>(utf8_length);
+    if (output_utf8 == nullptr || output_capacity <= *output_length)
+      return PLAINROOT_I18N_RESULT_INSUFFICIENT_SPACE;
+
+    status = U_ZERO_ERROR;
+    const auto destination_capacity = static_cast<int32_t>(std::min(
+        output_capacity, static_cast<size_t>(INT32_MAX)));
+    u_strToUTF8(output_utf8, destination_capacity, nullptr,
+                formatted.data(), formatted_length, &status);
+    if (U_FAILURE(status)) {
+      output_utf8[0] = '\0';
+      return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+    }
+    return PLAINROOT_I18N_RESULT_OK;
+  } catch (const std::bad_alloc&) {
+    return PLAINROOT_I18N_RESULT_OUT_OF_MEMORY;
+  } catch (...) {
+    return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
+  }
 }
 
 const char* plainroot_i18n_gettext_v1(const char* domain,

@@ -31,6 +31,7 @@ typedef enum plainroot_i18n_result_v1 {
   PLAINROOT_I18N_RESULT_DOMAIN_CONFLICT = 5,
   PLAINROOT_I18N_RESULT_OUT_OF_MEMORY = 6,
   PLAINROOT_I18N_RESULT_INTERNAL_ERROR = 7,
+  PLAINROOT_I18N_RESULT_INSUFFICIENT_SPACE = 8,
 } plainroot_i18n_result_v1;
 
 typedef enum plainroot_i18n_layout_direction_v1 {
@@ -82,6 +83,23 @@ plainroot_i18n_get_layout_direction_v1(void);
  * data. NULL or malformed tags default to LTR. */
 PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
 plainroot_i18n_get_layout_direction_for_tag_v1(const char *language_tag);
+
+/* Format a finite decimal number using ICU locale data. A NULL language_tag
+ * uses the active process locale and requires prior initialization. A
+ * non-NULL BCP 47 tag can be used before initialization and may specify a
+ * numbering system with a Unicode extension, for example "ar-EG-u-nu-latn".
+ * Set minimum_integer_digits to 1 for ordinary numbers or a larger value for
+ * zero-padded fields. Fraction digits are limited to 20. Set use_grouping to
+ * zero for compact fields such as dates and times. output_length receives the
+ * required UTF-8 byte count excluding the NUL terminator. If the output buffer
+ * is too small, INSUFFICIENT_SPACE is returned and output_length is still set.
+ * ICU formatting keeps its locale data and types private behind this API. */
+PLAINROOT_I18N_API plainroot_i18n_result_v1
+plainroot_i18n_format_number_for_tag_v1(
+    const char *language_tag, double value, uint32_t minimum_integer_digits,
+    uint32_t minimum_fraction_digits, uint32_t maximum_fraction_digits,
+    uint32_t use_grouping, char *output_utf8, size_t output_capacity,
+    size_t *output_length);
 
 /* Translation pointers are borrowed from the source message or catalog and
  * remain valid until process exit. Unbound domains and missing entries fall

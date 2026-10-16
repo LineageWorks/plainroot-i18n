@@ -10,7 +10,8 @@ supports one active message locale per process, binds explicit domains to an
 absolute locale root, and provides plain, contextual, plural, and
 contextual-plural lookup. Translation results are borrowed UTF-8 strings.
 Missing catalog entries fall back to the original message. ABI v1 does not
-support runtime locale changes or locale-aware date and number formatting.
+support runtime locale changes. It formats decimal numbers using ICU locale
+data, including locale numbering systems and decimal/group separators.
 
 The API also provides the active locale's common layout direction and a
 language-tag query for component-specific language overrides. ICU locale data
@@ -35,7 +36,7 @@ For gettext extraction with xgettext, use these keyword specifications:
 ```
 
 ICU4C is a private runtime dependency. Its locale data supplies the base for
-direction now and will support future locale-aware formatting APIs. Gettext
+direction and number formatting. Gettext
 continues to own translated messages and catalog plural selection. ICU's C++
 types stay behind the Plainroot C ABI.
 
