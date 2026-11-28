@@ -4,6 +4,7 @@ api_test = executable(
   link_with: i18n_library,
   dependencies: core_dep,
   include_directories: include_directories('../include'),
+  build_by_default: get_option('build_tests'),
 )
 test('i18n API validation and source fallback', api_test)
 
@@ -13,6 +14,7 @@ direction_test = executable(
   link_with: i18n_library,
   dependencies: core_dep,
   include_directories: include_directories('../include'),
+  build_by_default: get_option('build_tests'),
 )
 test('i18n active layout direction', direction_test)
 
@@ -22,6 +24,7 @@ direction_c_test = executable(
   link_with: i18n_library,
   dependencies: core_dep,
   include_directories: include_directories('../include'),
+  build_by_default: get_option('build_tests'),
 )
 test('i18n C API layout direction', direction_c_test)
 
@@ -33,6 +36,7 @@ catalog_test = executable(
   link_with: i18n_library,
   dependencies: core_dep,
   include_directories: include_directories('../include'),
+  build_by_default: get_option('build_tests'),
 )
 
 catalog_root = meson.project_build_root() / 'tests' / 'po'
