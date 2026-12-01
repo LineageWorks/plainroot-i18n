@@ -3,6 +3,8 @@
 #include <array>
 #include <cstring>
 #include <iostream>
+#include <limits>
+#include <vector>
 
 namespace {
 
@@ -52,6 +54,19 @@ int main() {
               test_case.direction,
           "derives direction from common language and script subtags");
   }
+
+  const double largest = std::numeric_limits<double>::max();
+  size_t length = 0;
+  check(plainroot_i18n_format_number_for_tag_v1(
+            "en-u-nu-mathbold", largest, 1, 0, 0, 0, nullptr, 0, &length) ==
+            PLAINROOT_I18N_RESULT_INSUFFICIENT_SPACE && length == 309 * 4,
+        "sizes large numbers using four-byte decimal digits");
+  std::vector<char> number(length + 1);
+  check(plainroot_i18n_format_number_for_tag_v1(
+            "en-u-nu-mathbold", largest, 1, 0, 0, 0, number.data(),
+            number.size(), &length) == PLAINROOT_I18N_RESULT_OK &&
+            std::strlen(number.data()) == 309 * 4,
+        "formats large numbers into the caller's sized buffer");
 
   std::array<char, 256> error{};
   check(plainroot_i18n_bind_domain_v1("test-domain", "/", error.data(),

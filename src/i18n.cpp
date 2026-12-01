@@ -442,18 +442,26 @@ plainroot_i18n_result_v1 plainroot_i18n_format_number_for_tag_v1(
     if (U_FAILURE(status) || formatter == nullptr)
       return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
 
-    std::array<UChar, 512> formatted{};
+    std::array<UChar, 512> local_buffer{};
+    UChar* formatted = local_buffer.data();
+    std::basic_string<UChar> extended_buffer;
     status = U_ZERO_ERROR;
-    const int32_t formatted_length = unum_formatDouble(
-        formatter, value, formatted.data(),
-        static_cast<int32_t>(formatted.size()), nullptr, &status);
-    if (U_FAILURE(status) || formatted_length < 0 ||
-        formatted_length >= static_cast<int32_t>(formatted.size()))
+    int32_t formatted_length = unum_formatDouble(
+        formatter, value, formatted, static_cast<int32_t>(local_buffer.size()),
+        nullptr, &status);
+    if (status == U_BUFFER_OVERFLOW_ERROR) {
+      extended_buffer.resize(formatted_length);
+      formatted = extended_buffer.data();
+      status = U_ZERO_ERROR;
+      formatted_length = unum_formatDouble(formatter, value, formatted,
+                                           formatted_length, nullptr, &status);
+    }
+    if (U_FAILURE(status) || formatted_length < 0)
       return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
 
     int32_t utf8_length = 0;
     status = U_ZERO_ERROR;
-    (void)u_strToUTF8(nullptr, 0, &utf8_length, formatted.data(),
+    (void)u_strToUTF8(nullptr, 0, &utf8_length, formatted,
                       formatted_length, &status);
     if (status != U_BUFFER_OVERFLOW_ERROR && U_FAILURE(status))
       return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
@@ -466,7 +474,7 @@ plainroot_i18n_result_v1 plainroot_i18n_format_number_for_tag_v1(
     const auto destination_capacity = static_cast<int32_t>(std::min(
         output_capacity, static_cast<size_t>(INT32_MAX)));
     u_strToUTF8(output_utf8, destination_capacity, nullptr,
-                formatted.data(), formatted_length, &status);
+                formatted, formatted_length, &status);
     if (U_FAILURE(status)) {
       output_utf8[0] = '\0';
       return PLAINROOT_I18N_RESULT_INTERNAL_ERROR;
