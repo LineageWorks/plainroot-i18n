@@ -1,3 +1,12 @@
+/**
+ * @file
+ * @brief Locale metadata and gettext catalog lookup for Plainroot applications.
+ *
+ * Initialize the process locale before binding gettext domains. Each
+ * application's catalog lives under its domain. A locale root contains
+ * language directories and their LC_MESSAGES catalogs.
+ */
+
 #ifndef PLAINROOT_I18N_I18N_H
 #define PLAINROOT_I18N_I18N_H
 
@@ -41,15 +50,15 @@ typedef enum plainroot_i18n_layout_direction_v1 {
 
 typedef struct plainroot_i18n_options_v1 {
   uint32_t struct_size;
-  /* Optional POSIX locale name. NULL selects the session environment. */
+  /** Optional POSIX locale name. NULL selects the session environment. */
   const char *locale_name;
-  /* BCP 47 fallback used when the active locale is C or POSIX. */
+  /** BCP 47 fallback used when the active locale is C or POSIX. */
   const char *fallback_language_tag;
 } plainroot_i18n_options_v1;
 
 PLAINROOT_I18N_API uint32_t plainroot_i18n_abi_version(void);
 
-/* Initialize LC_MESSAGES once, before starting worker threads. Bind all
+/** Initialize LC_MESSAGES once, before starting worker threads. Bind all
  * gettext domains before starting worker threads as well. The library
  * supports one active message locale per process in ABI v1. A repeated call
  * returns ALREADY_INITIALIZED. The function changes no other locale category.
@@ -59,32 +68,32 @@ PLAINROOT_I18N_API plainroot_i18n_result_v1 plainroot_i18n_initialize_v1(
     const plainroot_i18n_options_v1 *options, char *error_buffer,
     size_t error_buffer_size);
 
-/* Bind a gettext domain to a locale root. The root must be absolute and
- * contains <locale>/LC_MESSAGES/<domain>.mo. If locale_directory is NULL, use
+/** Bind a gettext domain to a locale root. The root must be absolute and
+ * contains `<locale>/LC_MESSAGES/<domain>.mo`. If locale_directory is NULL, use
  * PLAINROOT_I18N_LOCALE_DIR or the configured installation locale directory.
  * Binding the same domain to a different root returns DOMAIN_CONFLICT. */
 PLAINROOT_I18N_API plainroot_i18n_result_v1 plainroot_i18n_bind_domain_v1(
     const char *domain, const char *locale_directory, char *error_buffer,
     size_t error_buffer_size);
 
-/* The active language tag is normalized to BCP 47 for text layout. The
+/** The active language tag is normalized to BCP 47 for text layout. The
  * returned pointer is process-owned and remains valid until process exit.
  * Returns NULL before initialization. */
 PLAINROOT_I18N_API const char *plainroot_i18n_language_tag_v1(void);
 
-/* Return the common layout direction for the active language. Before
+/** Return the common layout direction for the active language. Before
  * initialization this returns LTR. The result is a locale-derived default;
  * applications may still override direction for individual components. */
 PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
 plainroot_i18n_get_layout_direction_v1(void);
 
-/* Return the common layout direction for a BCP 47 language tag, using ICU's
+/** Return the common layout direction for a BCP 47 language tag, using ICU's
  * locale data. Script and region subtags are resolved according to the locale
  * data. NULL or malformed tags default to LTR. */
 PLAINROOT_I18N_API plainroot_i18n_layout_direction_v1
 plainroot_i18n_get_layout_direction_for_tag_v1(const char *language_tag);
 
-/* Format a finite decimal number using ICU locale data. A NULL language_tag
+/** Format a finite decimal number using ICU locale data. A NULL language_tag
  * uses the active process locale and requires prior initialization. A
  * non-NULL BCP 47 tag can be used before initialization and may specify a
  * numbering system with a Unicode extension, for example "ar-EG-u-nu-latn".
@@ -101,7 +110,7 @@ plainroot_i18n_format_number_for_tag_v1(
     uint32_t use_grouping, char *output_utf8, size_t output_capacity,
     size_t *output_length);
 
-/* Translation pointers are borrowed from the source message or catalog and
+/** Translation pointers are borrowed from the source message or catalog and
  * remain valid until process exit. Unbound domains and missing entries fall
  * back to the source text. Pass complete UTF-8 messages, not fragments. */
 PLAINROOT_I18N_API const char *plainroot_i18n_gettext_v1(
